@@ -1,0 +1,78 @@
+services:
+
+  # ── Base de données MySQL ─────────────────────────────────────────────────
+  db:
+    image: mysql:8.0
+    container_name: gestion-prets-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${DB_DATABASE:-gestion_prets}
+      MYSQL_USER: ${DB_USERNAME:-laravel}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - gestion-prets-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ── Backend Laravel ───────────────────────────────────────────────────────
+  backend:
+    image: ${DOCKER_HUB_USERNAME:-monuser}/gestion-prets-backend:latest
+    build:
+      context: ./gestion-prets-backend
+      dockerfile: Dockerfile
+    container_name: gestion-prets-backend
+    restart: unless-stopped
+    environment:
+      APP_NAME: "Gestion Prêts"
+      APP_ENV: production
+      APP_KEY: ${APP_KEY:-}
+      APP_DEBUG: "false"
+      APP_URL: http://localhost:8000
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-gestion_prets}
+      DB_USERNAME: ${DB_USERNAME:-laravel}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      SANCTUM_STATEFUL_DOMAINS: "localhost:5173,localhost:3000"
+      SESSION_DRIVER: cookie
+      CACHE_DRIVER: file
+      QUEUE_CONNECTION: sync
+    ports:
+      - "8000:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - gestion-prets-network
+
+  # ── Frontend React ────────────────────────────────────────────────────────
+  frontend:
+    image: ${DOCKER_HUB_USERNAME:-monuser}/gestion-prets-frontend:latest
+    build:
+      context: ./gestion-prets-frontend
+      dockerfile: Dockerfile
+    container_name: gestion-prets-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8000/api
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - gestion-prets-network
+
+volumes:
+  db_data:
+
+networks:
+  gestion-prets-network:
+    driver: bridge
