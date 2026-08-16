@@ -1,63 +1,95 @@
 <?php
 
-namespace App\Models;
+namespace App\Http\Controllers\Api;
 
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Material\StoreMaterialRequest;
+use App\Http\Requests\Material\UpdateMaterialRequest;
+use App\Http\Resources\MaterialResource;
+use App\Models\Material;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
-class Material extends Model
+class MaterialController extends Controller
 {
-    use HasFactory, HasUuids;
-
-    protected $fillable = [
-        'category_id',
-        'name',
-        'description',
-        'serial_number',
-        'available_quantity',
-        'status',
-    ];
-
-    protected function casts(): array
+    public function index(Request $request): JsonResponse
     {
-        return [
-            'available_quantity' => 'integer',
-        ];
+        $query = Material::with('category');
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('serial_number', 'like', "%{$search}%")
+                  ->orWhere('description', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->category_id);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        $materials = $query->latest()->paginate(15);
+
+        return response()->json([
+            'data' => MaterialResource::collection($materials),
+            'meta' => [
+                'total'        => $materials->total(),
+                'per_page'     => $materials->perPage(),
+                'current_page' => $materials->currentPage(),
+                'last_page'    => $materials->lastPage(),
+            ],
+        ], Response::HTTP_OK);
     }
 
-    public function category(): BelongsTo
+    public function store(StoreMaterialRequest $request): JsonResponse
     {
-        return $this->belongsTo(Category::class);
+        $material = Material::create($request->validated());
+        $material->load('category');
+
+        return response()->json([
+            'message' => 'Matériel créé avec succès.',
+            'data'    => new MaterialResource($material),
+        ], Response::HTTP_CREATED);
     }
 
-    public function loans(): HasMany
+    public function show(Material $material): JsonResponse
     {
-        return $this->hasMany(Loan::class);
+        $material->load('category');
+
+        return response()->json([
+            'data' => new MaterialResource($material),
+        ], Response::HTTP_OK);
     }
 
-    public function isAvailable(): bool
+    public function update(UpdateMaterialRequest $request, Material $material): JsonResponse
     {
-        return $this->status === 'available' && $this->available_quantity > 0;
+        $material->update($request->validated());
+        $material->load('category');
+
+        return response()->json([
+            'message' => 'Matériel mis à jour.',
+            'data'    => new MaterialResource($material->fresh(['category'])),
+        ], Response::HTTP_OK);
     }
 
-    public function isBorrowable(): bool
+    public function destroy(Material $material): JsonResponse
     {
-        if ($this->status === 'maintenance') return false;
-        if ($this->status === 'out_of_service') return false;
-        if ($this->available_quantity <= 0) return false;
-        return true;
-    }
+        if ($material->loans()->where('status', 'ongoing')->exists()) {
+            return response()->json([
+                'message' => 'Impossible de supprimer un matériel avec des emprunts en cours.',
+            ], Response::HTTP_CONFLICT);
+        }
 
-    public function decrementStock(): void
-    {
-        $this->decrement('available_quantity');
-    }
+        $material->delete();
 
-    public function incrementStock(): void
-    {
-        $this->increment('available_quantity');
+        return response()->json([
+            'message' => 'Matériel supprimé.',
+        ], Response::HTTP_OK);
     }
 }

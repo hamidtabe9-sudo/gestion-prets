@@ -44,13 +44,14 @@ class AuthTest extends TestCase
     }
 
     public function test_authenticated_user_can_logout(): void
-    {
-        $user = User::factory()->create();
+{
+    $user = User::factory()->create();
+    $token = $user->createToken('test')->plainTextToken;
 
-        $this->actingAs($user)
-             ->postJson('/api/auth/logout')
-             ->assertOk();
-    }
+    $this->withHeader('Authorization', 'Bearer ' . $token)
+         ->postJson('/api/auth/logout')
+         ->assertOk();
+}
 
     public function test_authenticated_user_can_view_profile(): void
     {
