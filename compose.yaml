@@ -23,7 +23,7 @@ services:
 
   # ── Backend Laravel ───────────────────────────────────────────────────────
   backend:
-    image: ${DOCKER_HUB_USERNAME:-monuser}/gestion-prets-backend:latest
+    image: hamidtabe/gestion-prets-backend:latest
     build:
       context: ./gestion-prets-backend
       dockerfile: Dockerfile
@@ -55,7 +55,7 @@ services:
 
   # ── Frontend React ────────────────────────────────────────────────────────
   frontend:
-    image: ${DOCKER_HUB_USERNAME:-monuser}/gestion-prets-frontend:latest
+    image: hamidtabe/gestion-prets-frontend:latest
     build:
       context: ./gestion-prets-frontend
       dockerfile: Dockerfile
